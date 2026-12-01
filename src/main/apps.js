@@ -3,7 +3,8 @@
 // and windows that are open right now (covers Microsoft Store apps).
 // Keys are lower-case executable names without ".exe", which is exactly
 // what foreground-app detection reports. On macOS the sources are the
-// Applications folders and running Dock apps, keyed by mac-apps.js.
+// Applications folders and running Dock apps, keyed by mac-apps.js. On Linux
+// they are the desktop entries and the compositor's open windows (linux.js).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -32,7 +33,51 @@ function ps(script, timeout = 8000) {
   });
 }
 
+// Linux: launchers from the desktop entry folders, open windows from the compositor
+function createLinuxAppScanner({ log }) {
+  const linux = require('./linux');
+  let cache = null;
+  let cacheAt = 0;
+
+  async function scan(force = false, wanted = null) {
+    if (!cache || force || Date.now() - cacheAt > 5 * 60000) {
+      const map = new Map(linux.desktopApps().map((a) => [a.key, { key: a.key, name: a.name, exe: a.file, source: 'installed', iconName: a.icon }]));
+      for (const w of await linux.openWindows()) {
+        const key = linux.linuxAppKey(w.cls);
+        if (key && key !== 'freesia' && !map.has(key)) map.set(key, { key, name: key, exe: '', source: 'running', iconName: w.cls });
+      }
+      cache = [...map.values()];
+      cacheAt = Date.now();
+      log('INFO', 'apps', `Found ${cache.length} apps`);
+    }
+    // Icons are the slow part: only read the ones the UI shows
+    const want = wanted ? new Set(wanted) : null;
+    for (const a of cache) {
+      if ((!want || want.has(a.key)) && a.icon === undefined) a.icon = linux.iconDataUrl(a.iconName) || linux.iconDataUrl(String(a.iconName).toLowerCase());
+    }
+    return cache;
+  }
+
+  async function running() {
+    const known = new Map((await scan()).map((a) => [a.key, a]));
+    const seen = new Set();
+    const out = [];
+    for (const w of await linux.openWindows()) {
+      const key = linux.linuxAppKey(w.cls);
+      if (!key || seen.has(key) || key === 'freesia') continue;
+      seen.add(key);
+      const app = known.get(key);
+      if (app && app.icon === undefined) app.icon = linux.iconDataUrl(app.iconName) || linux.iconDataUrl(String(app.iconName).toLowerCase());
+      out.push({ key, name: app?.name || key, title: w.title, icon: app?.icon || '' });
+    }
+    return out;
+  }
+
+  return { scan, running };
+}
+
 function createAppScanner({ app, shell, nativeImage, log = () => {} }) {
+  if (process.platform === 'linux') return createLinuxAppScanner({ log });
   let cache = null;
   let cacheAt = 0;
   const iconCache = new Map();

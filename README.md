@@ -4,7 +4,7 @@
 
 # Freesia
 
-Free, open source voice dictation for Windows and macOS, with an Android app. Speak freely. Write beautifully.
+Free, open source voice dictation for Windows, macOS and Linux, with an Android app. Speak freely. Write beautifully.
 
 <p>
   <a href="https://github.com/Arash-san/freesia/releases/latest">
@@ -33,6 +33,23 @@ Freesia also runs on macOS 11 or newer, on Apple silicon and Intel Macs. The def
 
 Every desktop release after 3.1.1 includes two disk images: `Freesia-<version>-mac-arm64.dmg` for Apple silicon and `Freesia-<version>-mac-x64.dmg` for Intel. Until that release is out, take them from the `freesia-macos` artifact of the newest [macOS workflow](https://github.com/Arash-san/freesia/actions/workflows/macos.yml) run on `main`, or build them on a Mac with `npm run package:mac`. The workflow builds both images for every desktop change, checks their signature, and starts the packaged app. A release is published only when that passes.
 
+## Linux
+
+Freesia runs on Linux on 64-bit Intel and AMD processors. It was built and tested on Arch Linux with Hyprland (Omarchy); other desktops have had less testing.
+
+On Arch, build and install the package from a checkout:
+
+```bash
+npm run package:arch
+sudo pacman -U dist/freesia-*.pkg.tar.zst
+```
+
+On other distributions, `npm run package:linux` builds an AppImage and a `tar.gz`.
+
+A Wayland app cannot grab keys or type into another window by itself, so Freesia asks the desktop. On Hyprland it registers its two shortcuts as binds while it runs, pastes through Hyprland, and uses Ctrl+Shift+V in terminals. Nothing is written to your Hyprland config. Install `wl-clipboard` so Freesia can use the clipboard from the background. On other Wayland desktops Freesia asks the desktop portal for its shortcuts and pastes with `wtype`; if your desktop has no such portal, bind a key to `freesia --dictate` (and `freesia --command`, `freesia --cancel`) in its settings. On X11 it uses `xdotool`.
+
+Sign-in tokens and keys are encrypted with the Secret Service keyring (gnome-keyring, KeePassXC and similar). Without a keyring they are stored unencrypted in `~/.config/freesia/config.json`. Automatic updates are off on Linux, so install a newer package by hand.
+
 ## Speech engines
 
 | Engine | Model | Where audio goes | Setup |
@@ -47,7 +64,7 @@ If the chosen engine fails, Freesia tries the other engines you have set up. If 
 
 ### On this PC
 
-The on device engine downloads a llama.cpp build (32 MB with Vulkan on Windows, 11 MB on macOS) and the Qwen3-ASR weights into `%APPDATA%\freesia\engines` (`~/Library/Application Support/freesia/engines` on macOS), checks every file against a pinned SHA-256, and starts a private server on `127.0.0.1` protected by a random key. It picks your strongest graphics card automatically and falls back to the CPU. The 1.7B model needs about 3.6 GB of GPU memory, so an RTX 4060 laptop runs it comfortably. The 0.6B model suits older laptops and CPU only machines.
+The on device engine downloads a llama.cpp build (32 MB with Vulkan on Windows, 11 MB on macOS) and the Qwen3-ASR weights into `%APPDATA%\freesia\engines` (`~/Library/Application Support/freesia/engines` on macOS, `~/.config/freesia/engines` on Linux), checks every file against a pinned SHA-256, and starts a private server on `127.0.0.1` protected by a random key. It picks your strongest graphics card automatically and falls back to the CPU. The 1.7B model needs about 3.6 GB of GPU memory, so an RTX 4060 laptop runs it comfortably. The 0.6B model suits older laptops and CPU only machines.
 
 ### Smart formatting
 
@@ -67,7 +84,7 @@ Optional error reports contain the app version, the operating system, the engine
 
 ## Requirements
 
-Windows 10 or newer, or macOS 11 or newer. For the on device engine, any GPU with Vulkan support and 4 GB of memory is ideal, and a CPU works too. Node.js 22 is only needed for development.
+Windows 10 or newer, macOS 11 or newer, or a recent 64-bit Linux. For the on device engine, any GPU with Vulkan support and 4 GB of memory is ideal, and a CPU works too. Node.js 22 is only needed for development.
 
 ## First run
 
@@ -99,6 +116,8 @@ npm start
 | `node test/run-e2e.cjs` | End to end run on real speech (needs local test assets) |
 | `npm run package` | Build the Windows installer |
 | `npm run package:mac` | Build the macOS disk images (on a Mac) |
+| `npm run package:arch` | Build the Arch Linux package (on Arch) |
+| `npm run package:linux` | Build the Linux AppImage and `tar.gz` (on Linux) |
 
 ## Project layout
 

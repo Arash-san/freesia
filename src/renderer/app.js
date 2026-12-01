@@ -4,9 +4,10 @@
 const api = window.freesia;
 const { $, $$, h, escapeHtml, icon, isRtl, toast, dialog, confirmDialog, countUp, segmented, formatDuration, clock, bytes, kbdHtml, shortcutText, dayLabel, revealText } = window.UI;
 const isMac = api?.platform === 'darwin';
-const OS_NAME = isMac ? 'macOS' : 'Windows';
+const isLinux = api?.platform === 'linux';
+const OS_NAME = isMac ? 'macOS' : isLinux ? 'Linux' : 'Windows';
 const PASTE_KEYS = isMac ? '⌘V' : 'Ctrl+V';
-const THIS_COMPUTER = isMac ? 'On this Mac' : 'On this PC';
+const THIS_COMPUTER = isMac ? 'On this Mac' : isLinux ? 'On this computer' : 'On this PC';
 
 // ---------------------------------------------------------- state
 let settings = {};
@@ -32,7 +33,7 @@ let homeOrb = null;
 let obOrb = null;
 let lastOutputText = '';
 
-const ENGINE_LABELS = { cloud: 'Freesia Cloud', local: isMac ? 'On this Mac' : 'On this PC', gemini: 'Google Gemini' };
+const ENGINE_LABELS = { cloud: 'Freesia Cloud', local: THIS_COMPUTER, gemini: 'Google Gemini' };
 const FALLBACK_ORDER = ['cloud', 'local', 'gemini'];
 const TYPING_WPM = 40;
 const LANGUAGES = [
@@ -70,6 +71,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   try { engineState = await api.engineStatus?.() || engineState; } catch (e) { logError('engineStatus', e); }
 
   if (isMac) applyMacChrome();
+  if (isLinux) nameTheOs('Linux');
   bindChrome();
   bindOnboarding();
   bindHome();
@@ -167,17 +169,24 @@ function positionNavIndicator() {
   const ind = $('navIndicator');
   const active = document.querySelector('.nav-item.active');
   if (!ind || !active || !active.offsetHeight) return;
+  // The navigation is a column beside the sheet, or a row under it in a narrow window
   ind.style.height = `${active.offsetHeight}px`;
-  ind.style.transform = `translateY(${active.offsetTop}px)`;
+  ind.style.width = `${active.offsetWidth}px`;
+  ind.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
 }
 
-// macOS draws its own window buttons; the static copy names the right OS
-function applyMacChrome() {
-  document.body.classList.add('platform-darwin');
+// The static copy names Windows: say the right OS instead
+function nameTheOs(name) {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (n.nodeValue.includes('Windows')) n.nodeValue = n.nodeValue.replace(/Windows/g, 'macOS');
+    if (n.nodeValue.includes('Windows')) n.nodeValue = n.nodeValue.replace(/\bWindows\b/g, name);
   }
+}
+
+// macOS draws its own window buttons
+function applyMacChrome() {
+  document.body.classList.add('platform-darwin');
+  nameTheOs('macOS');
 }
 
 function bindChrome() {
@@ -554,7 +563,8 @@ function micErrorMessage(e) {
   if (e?.name === 'NotFoundError') return 'No microphone found. Plug one in and try again.';
   if (e?.name === 'NotAllowedError') return isMac
     ? 'Microphone access is blocked. Allow Freesia in System Settings → Privacy & Security → Microphone.'
-    : 'Microphone access is blocked. Allow it in Windows Settings → Privacy → Microphone.';
+    : isLinux ? 'Microphone access is blocked. Check the sound settings of your desktop.'
+      : 'Microphone access is blocked. Allow it in Windows Settings → Privacy → Microphone.';
   if (e?.name === 'NotReadableError') return 'Another app is using the microphone exclusively.';
   return 'Could not start the microphone.';
 }
@@ -851,7 +861,8 @@ async function processAudio(audioBlob, mode, { existingBase = null, selection = 
     delivered = ok === false ? 'clipboard' : 'typed';
     if (ok === false) toast(isMac
       ? 'Could not type into that app. Allow Freesia in System Settings → Privacy & Security → Accessibility. If it is already on, turn it off and on again: a new build of Freesia needs a fresh approval. The text is on your clipboard: press ⌘V.'
-      : 'Could not type into that app. The text is on your clipboard: press Ctrl+V.', 'error', 5000);
+      : isLinux ? 'Could not type into that app. The text is on your clipboard: press Ctrl+V (Ctrl+Shift+V in a terminal).'
+        : 'Could not type into that app. The text is on your clipboard: press Ctrl+V.', 'error', 5000);
   } else if (mode === 'retry') {
     await api.copyText(finalText);
     delivered = 'clipboard';
@@ -1459,7 +1470,7 @@ function renderAppRules() {
     return h(`div.app-row.list-enter${r.installed ? '' : '.absent'}`, { style: { '--i': Math.min(i, 24) } }, [
       appIconEl(r),
       h('span.app-row-text', {}, [h('span.app-row-name', { text: r.name }),
-        h('span.app-row-meta', { text: `${r.custom ? 'Added by you' : r.installed ? (r.overridden ? `${THIS_COMPUTER} · your choice` : THIS_COMPUTER) : 'Not installed'}${nameCount[r.name] > 1 ? ` · ${r.key}${isMac ? '' : '.exe'}` : ''}` })]),
+        h('span.app-row-meta', { text: `${r.custom ? 'Added by you' : r.installed ? (r.overridden ? `${THIS_COMPUTER} · your choice` : THIS_COMPUTER) : 'Not installed'}${nameCount[r.name] > 1 ? ` · ${r.key}${isMac || isLinux ? '' : '.exe'}` : ''}` })]),
       select, ...actions
     ]);
   }));
@@ -2075,10 +2086,10 @@ async function beginShortcutRecording(button) {
       if (!e.repeat && other) {
         const suggestion = `${isMac ? 'Control' : 'Ctrl'}+Alt+${key}`;
         button.innerHTML = `<span class="rec-hint">Try</span><span class="kbd-group">${kbdHtml(suggestion)}</span>`;
-        toast(`${shortcutText(`${other}+${key}`)} can't be a shortcut. ${OS_NAME} only allows ${isMac ? '⌘, ⌥, ⌃ or ⇧' : 'Ctrl, Alt or Shift'} plus one other key, for example ${shortcutText(suggestion)}.`, 'info', 6000);
+        toast(`${shortcutText(`${other}+${key}`)} can't be a shortcut. ${OS_NAME} only allows ${isMac ? '⌘, ⌥, ⌃ or ⇧' : isLinux ? 'Ctrl, Alt, Shift or Super' : 'Ctrl, Alt or Shift'} plus one other key, for example ${shortcutText(suggestion)}.`, 'info', 6000);
         return;
       }
-      button.innerHTML = `<span class="rec-hint">${isMac ? 'Hold ⌘, ⌥, ⌃ or ⇧ with one key' : 'Hold Ctrl, Alt or Shift with one key'}</span>`;
+      button.innerHTML = `<span class="rec-hint">${isMac ? 'Hold ⌘, ⌥, ⌃ or ⇧ with one key' : isLinux ? 'Hold Ctrl, Alt, Shift or Super with one key' : 'Hold Ctrl, Alt or Shift with one key'}</span>`;
       return;
     }
     finish([...mods, key].join('+'));
