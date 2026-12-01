@@ -12,8 +12,24 @@ const { createLocalEngine } = require('./local-engine');
 const { createKeyHelper, snapshotClipboard, restoreClipboard } = require('./keys');
 const { createAppScanner } = require('./apps');
 const { frontmostApp } = require('./mac-apps');
+const linux = require('./linux');
 
 const isMac = process.platform === 'darwin';
+const isLinux = process.platform === 'linux';
+// Started at login: stay in the tray
+const startHidden = process.argv.includes('--hidden');
+
+if (isLinux) {
+  // Chromium only looks for a keyring on the desktops it knows by name. Anywhere
+  // else (Hyprland, Sway, ...) it would store secrets with a fixed password, so
+  // point it at the Secret Service (gnome-keyring, KeePassXC, ...).
+  const desktop = (process.env.XDG_CURRENT_DESKTOP || '').toLowerCase();
+  if (!app.commandLine.hasSwitch('password-store') && !/gnome|unity|kde|plasma|xfce|cinnamon|pantheon|deepin|ukui|lxqt|budgie/.test(desktop)) {
+    app.commandLine.appendSwitch('password-store', 'gnome-libsecret');
+  }
+  // Other Wayland desktops hand out global shortcuts through the desktop portal
+  if (linux.onWayland && !linux.onHyprland) app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
+}
 
 // ============================================
 // One-time migration from the old "Dictaloom" install
@@ -81,7 +97,17 @@ process.on('unhandledRejection', (reason) => {
 // Multiple instances silently fight over the global shortcut.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) app.quit();
-app.on('second-instance', () => showMainWindow());
+// On Linux a second launch can also carry a command: freesia --dictate
+app.on('second-instance', (_, argv) => {
+  const command = isLinux && linux.commandFromArgv(argv);
+  if (command) runControl(command);
+  else showMainWindow();
+});
+
+function runControl(command) {
+  if (command === 'cancel') cancelDictation();
+  else handleShortcut(command);
+}
 
 const isNewInstall = !fs.existsSync(path.join(app.getPath('userData'), 'config.json'));
 const store = new Store({
@@ -185,8 +211,9 @@ function setupAutoUpdater() {
   };
   updateController = createUpdateController({
     // No macOS releases are published (and unsigned apps cannot self-update), so updates stay off there
-    updater: autoUpdater, publish: sendUpdateStatus, packaged: app.isPackaged && !isMac,
+    updater: autoUpdater, publish: sendUpdateStatus, packaged: app.isPackaged && !isMac && !isLinux,
     ...(isMac && app.isPackaged ? { disabledMessage: 'Freesia does not update itself on macOS. Download the newest disk image from the Releases page on GitHub.' } : {}),
+    ...(isLinux && app.isPackaged ? { disabledMessage: 'Freesia does not update itself on Linux. Install the newest package from the Releases page on GitHub.' } : {}),
     canInstall: () => !isRecording && !isProcessing,
     beforeInstall: () => { app.isQuitting = true; },
     installFailed: () => { app.isQuitting = false; },
@@ -209,8 +236,10 @@ function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1140,
     height: 780,
-    minWidth: 820,
-    minHeight: 600,
+    // A tiling window manager decides the size: a window that refuses to go
+    // below its minimum is drawn past the edge of its tile and cut off
+    minWidth: isLinux ? 320 : 820,
+    minHeight: isLinux ? 400 : 600,
     // macOS keeps its own traffic lights; the custom buttons are Windows-only
     ...(isMac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 } } : { frame: false }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0b0d' : '#efeeea',
@@ -226,7 +255,7 @@ function createMainWindow() {
     }
   });
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.once('ready-to-show', () => { if (!startHidden) mainWindow.show(); });
   mainWindow.on('close', (e) => {
     if (!app.isQuitting) { e.preventDefault(); mainWindow.hide(); }
   });
@@ -250,9 +279,12 @@ function createMainWindow() {
 // The pill is 280x56; the window adds room for its shadow and bloom glow.
 const OVERLAY_W = 340;
 const OVERLAY_H = 104;
+const OVERLAY_TITLE = 'Freesia overlay';
 
 function createOverlayWindow() {
   overlayWindow = new BrowserWindow({
+    // Hyprland finds the pill by this title (linux.hyprOverlayRule)
+    title: OVERLAY_TITLE,
     width: OVERLAY_W,
     height: OVERLAY_H,
     frame: false,
@@ -341,7 +373,8 @@ function createTray() {
   let trayIcon;
   try {
     const trayPath = path.join(__dirname, '..', '..', 'assets', 'tray.png');
-    const size = isMac ? 18 : 16;
+    // Linux panels scale the icon themselves, so hand them a sharp one
+    const size = isMac ? 18 : isLinux ? 32 : 16;
     trayIcon = nativeImage.createFromPath(fs.existsSync(trayPath) ? trayPath : path.join(__dirname, '..', '..', 'assets', 'icon.png')).resize({ width: size, height: size, quality: 'best' });
   } catch {
     trayIcon = nativeImage.createEmpty();
@@ -384,8 +417,34 @@ function toAccelerator(shortcut) {
   return String(shortcut || '').replace(/\bCtrl\b/g, 'CommandOrControl');
 }
 
+// On Hyprland the compositor owns the keys, so the shortcuts are Hyprland binds
+let hyprShortcuts = null;
+let control = null;
+
+async function registerHyprShortcuts() {
+  const r = await hyprShortcuts.register({
+    dictate: store.get('dictationShortcut') || 'Ctrl+Shift+Space',
+    command: store.get('commandShortcut') || 'Ctrl+Shift+Alt+Space'
+  });
+  hyprShortcuts.setRecording(isRecording);
+  return { dictationShortcut: !!r.dictate, commandShortcut: !!r.command };
+}
+
+// Esc cancels while a recording runs
+function grabEscape() {
+  if (hyprShortcuts) hyprShortcuts.setRecording(true);
+  else globalShortcut.register('Escape', cancelDictation);
+}
+
+function releaseEscape() {
+  if (hyprShortcuts) hyprShortcuts.setRecording(false);
+  else globalShortcut.unregister('Escape');
+}
+
 // Returns which shortcuts registered so the UI can flag conflicts.
+// (A promise on Hyprland.)
 function registerShortcuts() {
+  if (hyprShortcuts) return registerHyprShortcuts();
   globalShortcut.unregisterAll();
   const result = {};
   for (const [key, mode, fallback] of [['dictationShortcut', 'dictate', 'Ctrl+Shift+Space'], ['commandShortcut', 'command', 'Ctrl+Shift+Alt+Space']]) {
@@ -398,7 +457,7 @@ function registerShortcuts() {
       writeLog('ERROR', 'shortcuts', `Failed to register ${shortcut}: ${e.message}`, e.stack);
     }
   }
-  if (isRecording) globalShortcut.register('Escape', cancelDictation);
+  if (isRecording) grabEscape();
   return result;
 }
 
@@ -431,7 +490,7 @@ let overlayMode = { mode: 'dictate' };
 
 function startDictation() {
   isRecording = true;
-  globalShortcut.register('Escape', cancelDictation);
+  grabEscape();
   overlayMode = { mode: 'dictate' };
   sendToMain('dictation-start');
   showOverlay('starting', overlayMode);
@@ -442,7 +501,7 @@ function stopDictation(mode = 'dictate') {
   isRecording = false;
   isProcessing = true;
   processingSince = Date.now();
-  globalShortcut.unregister('Escape');
+  releaseEscape();
   sendToMain('dictation-stop', mode);
   setOverlay('processing');
 }
@@ -451,7 +510,7 @@ function stopDictation(mode = 'dictate') {
 // (2.x never read it, so commands had nothing to edit).
 async function startCommandMode() {
   isRecording = true;
-  globalShortcut.register('Escape', cancelDictation);
+  grabEscape();
   overlayMode = { mode: 'command' };
   showOverlay('starting', overlayMode);
   let selection = '';
@@ -465,7 +524,7 @@ function cancelDictation() {
   if (!isRecording) return;
   isRecording = false;
   isProcessing = false;
-  globalShortcut.unregister('Escape');
+  releaseEscape();
   sendToMain('dictation-cancel');
   hideOverlay();
 }
@@ -484,24 +543,37 @@ function canSendKeys() {
   return false;
 }
 
+// On Wayland a background app cannot touch the clipboard through Electron,
+// so Linux goes through wl-clipboard when it is installed (linux.js)
+const clip = (isLinux && linux.createLinuxClipboard(clipboard)) || {
+  readText: async () => clipboard.readText(),
+  writeText: async (text) => clipboard.writeText(text),
+  snapshot: async () => snapshotClipboard(clipboard),
+  restore: async (snap) => restoreClipboard(clipboard, snap)
+};
+
 async function captureSelection() {
-  const snap = snapshotClipboard(clipboard);
+  const snap = await clip.snapshot();
   const sentinel = `⁣freesia-${Date.now()}`;
-  clipboard.writeText(sentinel);
+  await clip.writeText(sentinel);
+  // Give the fingers time to leave the shortcut: Linux cannot wait for the modifiers
+  if (isLinux) await sleep(180);
   const ok = canSendKeys() && await keys.copy();
   let selection = '';
   if (ok) {
     for (let i = 0; i < 8; i++) {
       await sleep(40);
-      const now = clipboard.readText();
+      const now = await clip.readText();
       if (now !== sentinel) { selection = now; break; }
     }
   }
-  restoreClipboard(clipboard, snap);
+  await clip.restore(snap);
   return selection.slice(0, 20000);
 }
 
 async function pasteSendKeysFallback() {
+  // The Linux key helper already tried every tool this desktop has
+  if (isLinux) return false;
   const { execFile } = require('child_process');
   if (isMac) {
     return new Promise((resolve) => {
@@ -516,8 +588,8 @@ async function pasteSendKeysFallback() {
 }
 
 async function injectText(text) {
-  const snap = snapshotClipboard(clipboard);
-  clipboard.writeText(text);
+  const snap = await clip.snapshot();
+  await clip.writeText(text);
   // Let clipboard managers and remote-desktop clients sync before pasting
   await sleep(120);
   if (!canSendKeys()) return false;
@@ -534,9 +606,9 @@ async function injectText(text) {
     return false;
   }
   writeLog('INFO', 'inject', `Pasted ${text.length} chars (${method})`);
-  setTimeout(() => {
+  setTimeout(async () => {
     // Only restore if nothing else replaced the clipboard meanwhile
-    if (clipboard.readText() === text) restoreClipboard(clipboard, snap);
+    try { if ((await clip.readText()) === text) await clip.restore(snap); } catch { /* best effort */ }
   }, 900);
   return true;
 }
@@ -561,6 +633,7 @@ ipcMain.handle('get-setting', (_, key) => (PRIVATE_KEYS.has(String(key).split('.
 
 ipcMain.handle('get-foreground-app', async () => {
   if (isMac) return frontmostApp();
+  if (isLinux) return linux.frontmostApp();
   const { exec } = require('child_process');
   return new Promise((resolve) => {
     const psCmd = `(Get-Process | Where-Object { $_.MainWindowHandle -eq (Add-Type -MemberDefinition '[DllImport(\\"user32.dll\\")] public static extern IntPtr GetForegroundWindow();' -Name 'Win32' -Namespace Win32 -PassThru)::GetForegroundWindow() }).Name`;
@@ -569,7 +642,7 @@ ipcMain.handle('get-foreground-app', async () => {
 });
 
 ipcMain.handle('inject-text', (_, text) => injectText(String(text || '')));
-ipcMain.handle('copy-text', (_, text) => { clipboard.writeText(String(text || '')); return true; });
+ipcMain.handle('copy-text', async (_, text) => { await clip.writeText(String(text || '')); return true; });
 
 ipcMain.handle('minimize-window', () => mainWindow?.minimize());
 ipcMain.handle('toggle-maximize-window', () => { if (!mainWindow) return; mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize(); });
@@ -579,8 +652,8 @@ ipcMain.on('recording-state', (_, state) => {
   isRecording = state === 'recording';
   isProcessing = state === 'processing';
   if (isProcessing) { processingSince = Date.now(); setOverlay('processing'); }
-  if (isRecording) globalShortcut.register('Escape', cancelDictation);
-  else globalShortcut.unregister('Escape');
+  if (isRecording) grabEscape();
+  else releaseEscape();
 });
 ipcMain.on('recording-live', () => {
   if (isRecording) setOverlay('listening', overlayMode);
@@ -588,7 +661,7 @@ ipcMain.on('recording-live', () => {
 ipcMain.handle('recording-failed', (_, message) => {
   isRecording = false;
   isProcessing = false;
-  globalShortcut.unregister('Escape');
+  releaseEscape();
   setOverlay('error', { message: String(message || 'Could not record') }, 2600);
 });
 ipcMain.handle('overlay-done', (_, info) => {
@@ -616,22 +689,26 @@ ipcMain.handle('open-external', (_, url) => {
 });
 
 ipcMain.handle('register-shortcuts', () => registerShortcuts());
-ipcMain.handle('set-shortcut', (_, key, value) => {
+ipcMain.handle('set-shortcut', async (_, key, value) => {
   if (!['dictationShortcut', 'commandShortcut'].includes(key)) return { ok: false };
   const previous = store.get(key);
   store.set(key, value);
-  const result = registerShortcuts();
+  const result = await registerShortcuts();
   if (!result[key]) {
     store.set(key, previous);
-    registerShortcuts();
-    return { ok: false, message: `${value} is already used by another app or ${isMac ? 'macOS' : 'Windows'}.` };
+    await registerShortcuts();
+    return { ok: false, message: `${value} is already used by another app or ${isMac ? 'macOS' : isLinux ? 'your desktop' : 'Windows'}.` };
   }
   const use = isMac && macSystemUse(value);
   if (use) return { ok: true, warning: `macOS also uses this combination: it ${use}. Turn that off in System Settings → Keyboard → Keyboard Shortcuts, or pick another one.` };
   return { ok: true };
 });
 // While the user records a new shortcut, the old ones must not fire
-ipcMain.handle('suspend-shortcuts', () => { globalShortcut.unregisterAll(); return true; });
+ipcMain.handle('suspend-shortcuts', async () => {
+  if (hyprShortcuts) await hyprShortcuts.suspend();
+  else globalShortcut.unregisterAll();
+  return true;
+});
 
 ipcMain.handle('get-theme-info', () => getThemeState());
 ipcMain.handle('set-app-theme', (_, themeSource) => applyAppTheme(themeSource));
@@ -641,8 +718,14 @@ ipcMain.handle('check-for-updates', () => updateController.check(true));
 ipcMain.handle('download-update', () => updateController.download());
 ipcMain.handle('install-update', () => updateController.install());
 
+// Linux has no login items: an autostart entry does the same job
+function setAutoLaunch(enabled) {
+  if (!isLinux) app.setLoginItemSettings({ openAtLogin: enabled });
+  else if (app.isPackaged) linux.setAutoLaunch(enabled);
+}
+
 ipcMain.handle('set-auto-launch', (_, enabled) => {
-  app.setLoginItemSettings({ openAtLogin: !!enabled });
+  setAutoLaunch(!!enabled);
   store.set('autoLaunch', !!enabled);
 });
 
@@ -898,7 +981,7 @@ ipcMain.handle('send-error-report', (_, report) => sendErrorReport(report || {})
 // Lifecycle
 // ============================================
 app.whenReady().then(() => {
-  // safeStorage (DPAPI) is only usable once the app is ready
+  // safeStorage (DPAPI, Keychain or the Linux keyring) is only usable once the app is ready
   secrets.migrate();
   for (const name of ['gemini', 'cloud', 'localServer']) secrets.get(name);
   initLogger();
@@ -910,12 +993,25 @@ app.whenReady().then(() => {
   keys = createKeyHelper({ dir: app.getPath('userData'), log: writeLog });
   keys.warm();
   applyAppTheme(store.get('theme'));
+  if (isLinux) {
+    // Desktop shortcuts and `freesia --dictate` arrive here
+    control = linux.createControl({ onCommand: runControl, log: writeLog });
+    if (linux.onHyprland && control.path) {
+      hyprShortcuts = linux.createHyprShortcuts({ fifo: control.path, log: writeLog });
+      const overlayRule = () => linux.hyprOverlayRule({ title: OVERLAY_TITLE, width: OVERLAY_W, height: OVERLAY_H });
+      overlayRule();
+      // A config reload forgets run time binds and rules
+      hyprShortcuts.watchReload(() => { overlayRule(); hyprShortcuts.reapply(); });
+    }
+    const command = linux.commandFromArgv(process.argv);
+    if (command && command !== 'cancel') setTimeout(() => runControl(command), 2500);
+  }
   createMainWindow();
   createOverlayWindow();
   createTray();
   registerShortcuts();
   setupAutoUpdater();
-  if (store.get('autoLaunch')) app.setLoginItemSettings({ openAtLogin: true });
+  if (store.get('autoLaunch')) setAutoLaunch(true);
   // Load the on-device model early so the first dictation is instant
   if (store.get('engine') === 'local' && local.status().configured) {
     setTimeout(() => local.start().catch((e) => writeLog('WARN', 'local', `Warm start failed: ${e.message}`)), 2500);
@@ -927,13 +1023,16 @@ nativeTheme.on('updated', () => sendToMain('theme-updated', getThemeState()));
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  hyprShortcuts?.dispose();
+  control?.dispose();
   local.stop();
   keys?.dispose();
 });
 
 app.on('window-all-closed', () => { /* stay in the tray */ });
 // Cmd+Q and Quit from the Dock must get past the close-to-tray handler
-if (isMac) app.on('before-quit', () => { app.isQuitting = true; });
+// The same goes for a logout or `kill` on Linux, or Freesia would never exit
+if (isMac || isLinux) app.on('before-quit', () => { app.isQuitting = true; });
 // Clicking the Dock icon brings back the window hidden to the tray
 app.on('activate', () => { if (mainWindow === null || mainWindow.isDestroyed()) createMainWindow(); else showMainWindow(); });
 

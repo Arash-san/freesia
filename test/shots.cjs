@@ -5,7 +5,9 @@ const { app, BrowserWindow, globalShortcut, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const out = path.resolve(__dirname, '../.tmp/shots');
+// SHOTS_SIZE=400x760 checks a narrow window, as a tiling window manager makes it
+const [shotW, shotH] = (process.env.SHOTS_SIZE || '1180x800').split('x').map(Number);
+const out = path.resolve(__dirname, process.env.SHOTS_SIZE ? `../.tmp/shots-${shotW}x${shotH}` : '../.tmp/shots');
 fs.mkdirSync(out, { recursive: true });
 const profile = fs.mkdtempSync(path.join(path.resolve(__dirname, '../.tmp'), 'shots-profile-'));
 const onboarding = process.env.SHOTS_ONBOARDING === '1';
@@ -62,7 +64,8 @@ app.whenReady().then(async () => {
   const errors = [];
   main.webContents.on('console-message', (e, level, message) => { if (level >= 3) errors.push(message); });
   const theme = process.env.SHOTS_THEME || 'dark';
-  main.setSize(1180, 800);
+  main.setMinimumSize(Math.min(shotW, 820), Math.min(shotH, 600));
+  main.setSize(shotW, shotH);
   await sleep(1800);
   if (onboarding) {
     for (let s = 0; s < 4; s++) {

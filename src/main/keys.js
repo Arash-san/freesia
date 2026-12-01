@@ -3,6 +3,7 @@
 // Hardware scan codes (not virtual keys) reach AnyDesk/RDP/Citrix sessions.
 // On macOS the helper is a JavaScript for Automation script that posts
 // Cmd+V / Cmd+C as CGEvents, which needs the Accessibility permission.
+// On Linux the keys go through the desktop instead: see linux.js.
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -96,6 +97,8 @@ for (;;) {
 `;
 
 function createKeyHelper({ dir, log = () => {} }) {
+  // Linux has no helper process: the desktop presses the keys (linux.js)
+  if (process.platform === 'linux') return require('./linux').createLinuxKeys({ log });
   let child = null;
   let ready = null;
   let buffer = '';

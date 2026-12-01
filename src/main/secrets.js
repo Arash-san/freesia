@@ -1,6 +1,7 @@
 // Secrets (Gemini key, Freesia Cloud token, local server key) are
 // encrypted with Electron safeStorage (Windows DPAPI, bound to the user
-// account) and never handed to the renderer.
+// account; the Keychain on macOS; the Secret Service keyring on Linux) and
+// never handed to the renderer.
 const { safeStorage } = require('electron');
 
 function createSecrets(store) {

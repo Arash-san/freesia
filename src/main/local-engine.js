@@ -27,6 +27,16 @@ const RUNTIMES = {
     url: `${LLAMA}/llama-b11182-bin-macos-x64.tar.gz`,
     sha256: '0cd19731fc02ec51776f5ab03921400bb46a460166f7b6f46f45c9edf8231fbd',
     size: 11249831, archive: 'tar.gz', exe: 'llama-server'
+  },
+  'linux-x64': {
+    url: `${LLAMA}/llama-b11182-bin-ubuntu-vulkan-x64.tar.gz`,
+    sha256: '8c2cd5d4b67504903e78920c54185cad2e948280c3ac27fc5327a62c66b45ac7',
+    size: 30957062, archive: 'tar.gz', exe: 'llama-server'
+  },
+  'linux-arm64': {
+    url: `${LLAMA}/llama-b11182-bin-ubuntu-vulkan-arm64.tar.gz`,
+    sha256: 'a6de912a03577b54080dbdab15fbbfeb126c2c631d9faaedc226579ea2a91123',
+    size: 24775555, archive: 'tar.gz', exe: 'llama-server'
   }
 };
 const RUNTIME = { version: 'b11182', ...(RUNTIMES[`${process.platform}-${process.arch}`] || RUNTIMES['win32-x64']) };
@@ -64,7 +74,8 @@ function pickDevice(listOutput) {
     const m = /^\s*(Vulkan\d+|MTL\d+|Metal\d*):\s*(.+?)\s*\((\d+)\s*MiB/.exec(line);
     if (m) devices.push({ id: m[1], name: m[2], mib: Number(m[3]) });
   }
-  const integrated = /(Intel\(R\) (UHD|Iris|HD)|Radeon\(TM\) Graphics|Microsoft Basic)/i;
+  // llvmpipe is Mesa's software renderer: slower than the plain CPU path
+  const integrated = /(Intel\(R\) (UHD|Iris|HD)|Radeon\(TM\) Graphics|Microsoft Basic|llvmpipe|lavapipe)/i;
   const usable = devices.filter((d) => !integrated.test(d.name) && d.mib >= 3000);
   usable.sort((a, b) => b.mib - a.mib);
   return { devices, best: usable[0] || null };
@@ -154,11 +165,11 @@ function createLocalEngine({ userDataDir, store, secrets, log = () => {}, onStat
   function extractRuntime(archive, dir) {
     return new Promise((resolve, reject) => {
       fs.mkdirSync(dir, { recursive: true });
-      // tar.exe ships with Windows 10+ and reads zip archives; the macOS
-      // archive wraps everything in a llama-<version>/ folder
+      // tar.exe ships with Windows 10+ and reads zip archives; the macOS and
+      // Linux archives wrap everything in a llama-<version>/ folder
       const [tar, args] = RUNTIME.archive === 'zip'
         ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', archive, '-C', dir]]
-        : ['/usr/bin/tar', ['-xzf', archive, '-C', dir, '--strip-components', '1']];
+        : [process.platform === 'darwin' ? '/usr/bin/tar' : 'tar', ['-xzf', archive, '-C', dir, '--strip-components', '1']];
       execFile(tar, args, { windowsHide: true, timeout: 120000 },
         (err) => (err ? reject(new EngineError('config', `Could not unpack the runtime: ${err.message}`)) : resolve()));
     });
@@ -219,9 +230,14 @@ function createLocalEngine({ userDataDir, store, secrets, log = () => {}, onStat
   }
 
   // ---------------------------------------------------------- server
+  // The Linux build keeps its libraries beside the program
+  const runEnv = process.platform === 'linux'
+    ? { ...process.env, LD_LIBRARY_PATH: [runtimeDir, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':') }
+    : process.env;
+
   function listDevices() {
     return new Promise((resolve) => {
-      execFile(exe, ['--list-devices'], { windowsHide: true, timeout: 20000, cwd: runtimeDir }, (err, stdout, stderr) => resolve(`${stdout}\n${stderr}`));
+      execFile(exe, ['--list-devices'], { windowsHide: true, timeout: 20000, cwd: runtimeDir, env: runEnv },(err, stdout, stderr) => resolve(`${stdout}\n${stderr}`));
     });
   }
 
@@ -249,7 +265,7 @@ function createLocalEngine({ userDataDir, store, secrets, log = () => {}, onStat
         '--host', '127.0.0.1', '--port', String(port), '--api-key', key];
       args.push(...(device ? ['--device', device.id, '-ngl', '99'] : ['--device', 'none', '-ngl', '0']));
       const logFile = fs.openSync(path.join(root, 'llama-server.log'), 'w');
-      proc = spawn(exe, args, { cwd: runtimeDir, windowsHide: true, stdio: ['ignore', logFile, logFile] });
+      proc = spawn(exe, args, { cwd: runtimeDir, windowsHide: true, env: runEnv, stdio: ['ignore', logFile, logFile] });
       runningModel = modelId;
       proc.on('exit', (code) => {
         log(code ? 'WARN' : 'INFO', 'local', `llama-server exited (${code})`);

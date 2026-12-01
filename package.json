@@ -1,7 +1,7 @@
 {
   "name": "freesia",
   "version": "3.1.1",
-  "description": "Freesia - free, open-source voice dictation for Windows and macOS. Self-hosted, on-device or Gemini speech recognition. Speak freely. Write beautifully.",
+  "description": "Freesia - free, open-source voice dictation for Windows, macOS and Linux. Self-hosted, on-device or Gemini speech recognition. Speak freely. Write beautifully.",
   "main": "src/main/main.js",
   "license": "MIT",
   "author": "Freesia Contributors",
@@ -21,6 +21,8 @@
     "build": "electron-builder",
     "package": "electron-builder --win --x64",
     "package:mac": "electron-builder --mac --publish never",
+    "package:linux": "electron-builder --linux --publish never",
+    "package:arch": "bash packaging/arch/build.sh",
     "release": "electron-builder --win --x64 --publish always",
     "shots": "node test/run-shots.cjs"
   },
@@ -69,6 +71,33 @@
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Freesia listens to your voice while you dictate.",
         "NSAppleEventsUsageDescription": "Freesia pastes your dictation into the app you are using."
+      }
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "tar.gz",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-linux-${arch}.${ext}",
+      "executableName": "freesia",
+      "icon": "assets/icon.png",
+      "category": "Utility",
+      "synopsis": "Voice dictation for every app",
+      "desktop": {
+        "Name": "Freesia",
+        "Comment": "Voice dictation for every app",
+        "StartupWMClass": "freesia",
+        "Keywords": "dictation;voice;speech;transcribe;"
       }
     },
     "afterPack": "scripts/adhoc-sign.cjs",

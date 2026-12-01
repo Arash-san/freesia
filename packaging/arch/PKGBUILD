@@ -1,0 +1,30 @@
+# Arch Linux package for Freesia, built from this checkout.
+# Do not run makepkg here by hand: packaging/arch/build.sh builds the app
+# first and passes the version and the checkout folder in.
+pkgname=freesia
+pkgver=${FREESIA_VERSION:?run packaging/arch/build.sh}
+pkgrel=1
+pkgdesc="Voice dictation for every app: speak, and the words land where the cursor is"
+arch=('x86_64')
+url="https://github.com/arash-san/freesia"
+license=('MIT')
+depends=('gtk3' 'nss' 'alsa-lib' 'libnotify' 'libxss' 'libxtst' 'libsecret' 'xdg-utils')
+optdepends=('wl-clipboard: paste and copy on Wayland'
+            'wtype: paste on Wayland desktops other than Hyprland'
+            'xdotool: paste on X11'
+            'gnome-keyring: keeps sign-in tokens encrypted'
+            'vulkan-icd-loader: on device engine on the graphics card')
+options=('!strip' '!debug')
+
+package() {
+  local root=${FREESIA_ROOT:?run packaging/arch/build.sh}
+  install -d "$pkgdir/opt/freesia" "$pkgdir/usr/bin"
+  cp -a "$root/dist/linux-unpacked/." "$pkgdir/opt/freesia/"
+  # Chromium's sandbox helper, for kernels without unprivileged user namespaces
+  chmod 4755 "$pkgdir/opt/freesia/chrome-sandbox"
+  ln -s /opt/freesia/freesia "$pkgdir/usr/bin/freesia"
+  install -Dm644 "$root/packaging/arch/freesia.desktop" "$pkgdir/usr/share/applications/freesia.desktop"
+  install -Dm644 "$root/assets/icon-256.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/freesia.png"
+  install -Dm644 "$root/assets/icon.png" "$pkgdir/usr/share/icons/hicolor/1024x1024/apps/freesia.png"
+  install -Dm644 "$root/LICENSE" "$pkgdir/usr/share/licenses/freesia/LICENSE"
+}
