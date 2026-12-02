@@ -99,6 +99,7 @@ const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) app.quit();
 // On Linux a second launch can also carry a command: freesia --dictate
 app.on('second-instance', (_, argv) => {
+  if (control && control.ensure) control.ensure();
   const command = isLinux && linux.commandFromArgv(argv);
   if (command) runControl(command);
   else showMainWindow();
@@ -981,6 +982,10 @@ ipcMain.handle('send-error-report', (_, report) => sendErrorReport(report || {})
 // Lifecycle
 // ============================================
 app.whenReady().then(() => {
+  // A second launch only hands its command to the running copy and quits.
+  // app.quit() does not stop this handler, and running it would replace the
+  // running copy's control pipe, silently breaking its shortcuts.
+  if (!gotSingleInstanceLock) return;
   // safeStorage (DPAPI, Keychain or the Linux keyring) is only usable once the app is ready
   secrets.migrate();
   for (const name of ['gemini', 'cloud', 'localServer']) secrets.get(name);

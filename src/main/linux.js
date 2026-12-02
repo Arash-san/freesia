@@ -66,12 +66,17 @@ function controlPath() {
 function createControl({ onCommand, log = () => {} }) {
   const fifo = controlPath();
   let socket = null;
-  try {
+  let inode = 0;
+  let watcher = null;
+
+  function open() {
+    try { if (socket) socket.destroy(); } catch { /* ignore */ }
     fs.mkdirSync(path.dirname(fifo), { recursive: true, mode: 0o700 });
     fs.rmSync(fifo, { force: true });
     execFileSync('mkfifo', ['-m', '600', fifo]);
     // Read and write: with a writer always present the pipe never reports end of file
     const fd = fs.openSync(fifo, fs.constants.O_RDWR | fs.constants.O_NONBLOCK);
+    inode = fs.fstatSync(fd).ino;
     socket = new net.Socket({ fd, readable: true, writable: false });
     let buffer = '';
     socket.setEncoding('utf8');
@@ -86,15 +91,35 @@ function createControl({ onCommand, log = () => {} }) {
       if (buffer.length > 256) buffer = '';
     });
     socket.on('error', (e) => log('WARN', 'linux', `Control pipe: ${e.message}`));
+  }
+
+  // If anything removes or replaces the pipe (a second launch of an older
+  // build did), shortcuts would write into a pipe this process no longer
+  // reads. Make it again whenever the path stops being the one we hold.
+  function ensure() {
+    let current = 0;
+    try { current = fs.statSync(fifo).ino; } catch { /* gone */ }
+    if (current === inode) return;
+    log('WARN', 'linux', 'Control pipe was replaced or removed; making it again');
+    try { open(); } catch (e) { log('WARN', 'linux', `No control pipe: ${e.message}`); }
+  }
+
+  try {
+    open();
+    watcher = fs.watch(path.dirname(fifo), () => setTimeout(ensure, 50));
+    watcher.on('error', () => { /* the folder went away; ensure() on next use */ });
   } catch (e) {
     log('WARN', 'linux', `No control pipe: ${e.message}`);
-    return { path: '', dispose() {} };
+    return { path: '', ensure() {}, dispose() {} };
   }
   return {
     path: fifo,
+    ensure,
     dispose() {
+      try { if (watcher) watcher.close(); } catch { /* ignore */ }
       try { socket.destroy(); } catch { /* ignore */ }
-      fs.rmSync(fifo, { force: true });
+      // Only remove the pipe if it is still ours
+      try { if (fs.statSync(fifo).ino === inode) fs.rmSync(fifo, { force: true }); } catch { /* ignore */ }
     }
   };
 }
