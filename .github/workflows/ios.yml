@@ -1,0 +1,120 @@
+name: iOS
+
+on:
+  push:
+    branches:
+      - "feat/ios*"
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: Build iOS app
+    runs-on: macos-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Test FreesiaKit
+        working-directory: ios/FreesiaKit
+        run: swift test
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick a simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json, re, sys
+          found = []
+          for runtime, devices in json.load(sys.stdin)['devices'].items():
+              version = re.search(r'iOS-(\d+)-(\d+)', runtime)
+              if not version: continue
+              for d in devices:
+                  if re.fullmatch(r'iPhone \d+( Pro)?', d['name']):
+                      found.append((int(version.group(1)), int(version.group(2)), d['name'], d['udid']))
+          found.sort()
+          print(found[-1][3] + ' ' + found[-1][2] + ' iOS ' + str(found[-1][0]) + '.' + str(found[-1][1]))
+          ")
+          echo "Using $udid"
+          echo "SIM_UDID=${udid%% *}" >> "$GITHUB_ENV"
+
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          xcodebuild -project Freesia.xcodeproj -scheme Freesia -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+
+      # The app runs in the simulator with sample data (-FreesiaDemo) and once
+      # as a fresh install, so a crash at launch or a broken layout fails here.
+      - name: Launch and take screenshots
+        working-directory: ios
+        run: |
+          xcrun simctl boot "$SIM_UDID"
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          xcrun simctl install "$SIM_UDID" build/Build/Products/Debug-iphonesimulator/Freesia.app
+          mkdir -p shots
+          for scene in fresh welcome home recording processing result history styles settings; do
+            xcrun simctl terminate "$SIM_UDID" com.freesia.app 2>/dev/null || true
+            if [ "$scene" = fresh ]; then
+              xcrun simctl launch "$SIM_UDID" com.freesia.app
+            else
+              xcrun simctl launch "$SIM_UDID" com.freesia.app -FreesiaDemo "$scene"
+            fi
+            sleep 7
+            xcrun simctl io "$SIM_UDID" screenshot "shots/$scene.png"
+            if ! xcrun simctl spawn "$SIM_UDID" launchctl list | grep -q com.freesia.app; then
+              echo "::error::Freesia is not running after the '$scene' launch"
+              exit 1
+            fi
+          done
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: freesia-ios-screenshots
+          path: ios/shots/*.png
+          if-no-files-found: warn
+
+      # Unsigned: Xcode, AltStore or Sideloadly sign it with your own Apple ID.
+      - name: Build the unsigned app for iPhone
+        working-directory: ios
+        run: |
+          xcodebuild -project Freesia.xcodeproj -scheme Freesia -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet build
+          mkdir -p Payload
+          cp -R build-device/Build/Products/Release-iphoneos/Freesia.app Payload/
+          zip -qry Freesia-unsigned.ipa Payload
+
+      - name: Upload the unsigned app
+        uses: actions/upload-artifact@v4
+        with:
+          name: freesia-ios-unsigned
+          path: ios/Freesia-unsigned.ipa
+          if-no-files-found: error
