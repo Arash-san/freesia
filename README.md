@@ -27,6 +27,10 @@ Freesia 3 no longer needs a paid API. It can transcribe with a self hosted serve
 
 Freesia for Android dictates into any app through an accessibility service: focus a text field, tap the floating bloom, speak, and the text lands at your cursor. Choose Freesia Cloud or Gemini in Settings → Speech engine → Configure. Gemini uses your Google AI Studio API key for transcription and formatting. The app keeps every recording until its text is delivered so a failed take can be retried, and updates itself from GitHub. Download `Freesia-Android-<version>.apk` from the newest [android release](https://github.com/Arash-san/freesia/releases?q=android&expanded=true). Details are in [android/README.md](android/README.md).
 
+## iPhone
+
+Freesia for iPhone records what you say, formats it in your style with Freesia Cloud or Gemini, and puts the text on the clipboard for you to paste. iOS does not let an app type into other apps, so there is no floating bloom. "Start dictation" works from the Action Button, Back Tap, Siri and the Shortcuts app. Every recording is kept until its text is delivered, so a failed take can be retried. The app is not on the App Store. Build it with Xcode and your own Apple ID, or sign the `freesia-ios-unsigned` artifact of the [iOS workflow](https://github.com/Arash-san/freesia/actions/workflows/ios.yml) with a sideloading tool. It needs iOS 17 or newer. Details are in [ios/README.md](ios/README.md).
+
 ## macOS
 
 Freesia also runs on macOS 11 or newer, on Apple silicon and Intel Macs. The default shortcuts are `⌘⇧Space` for dictation and `⌘⌥⇧Space` for command mode. On first use, macOS asks for two permissions. Allow **Microphone**. Then turn Freesia on under System Settings → Privacy & Security → **Accessibility**, so it can paste into other apps. Without Accessibility the text stays on your clipboard for `⌘V`. The on device engine uses llama.cpp: with Metal on Apple silicon, on the processor on Intel Macs. The disk images are ad-hoc signed and not notarized, so macOS blocks Freesia the first time you open it. On macOS 15 or newer, open System Settings → Privacy & Security and choose **Open Anyway**. On older versions, right-click the app and choose Open. Running `xattr -cr /Applications/Freesia.app` in Terminal works on all of them. Automatic updates are off on macOS, so install a newer disk image by hand. After each new version, turn Accessibility off and on again for Freesia, because macOS treats it as a new app.
@@ -126,6 +130,7 @@ src/main/            Electron main process, engines, app scanner, key helper, up
 src/renderer/        Interface: index.html, app.js, js/ (orb, ui, audio, vocab), styles/, fonts/
 scripts/             Icon and installer art generators
 android/             Freesia for Android
+ios/                 Freesia for iPhone
 test/                Unit, native, screenshot and end to end tests
 ```
 
