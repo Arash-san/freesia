@@ -55,8 +55,8 @@ Accessibility → Touch → Back Tap. The link `freesia://dictate` does the same
 | Screens | `FreesiaKit/Sources/FreesiaUI/*View.swift` | SwiftUI. The orb is a port of `src/renderer/js/orb.js` to `Canvas`. |
 | App target | `App/` | `@main`, the App Intent, `Info.plist`, the icon and the privacy manifest. |
 
-`FreesiaKit` has no UI and builds for macOS too, so its tests run with `swift test` on
-any Mac, without Xcode.
+`FreesiaKit` has no UI and builds for macOS too, so its tests run with `swift test` on a
+Mac with Xcode, without a simulator.
 
 ### Recording format
 
@@ -144,19 +144,29 @@ These are the points a review is likely to raise. None of them is done by this f
   by whoever publishes it.
 - **Screenshots.** The `-FreesiaDemo` scenes are meant for them.
 
-## What has been verified
+## What has been verified (2026-12-04)
 
-- `swift test`: 49 tests on macOS in CI. They cover the vocabulary and prompt ports
-  against the desktop and Android test cases, both API clients against a scripted
-  transport (multipart body, errors, retries, the Gemini Files API), the WAV repair and
-  the AAC encoder (the output is an ADTS stream that decodes to the same length).
-- The app builds for the simulator and for iPhone in CI.
-- The Cloud server's error shape for a wrong password and a missing token was checked
-  against a live Freesia Voice server.
+- `swift test`: 50 tests on macOS in CI (Xcode 26.6), one of them the skipped live test.
+  They cover the vocabulary and prompt ports against the desktop and Android test cases,
+  both API clients against a scripted transport (multipart body, errors, retries, the
+  Gemini Files API), the WAV repair and the AAC encoder (the output is an ADTS stream that
+  decodes to the same length).
+- The app builds without warnings for the simulator and for iPhone in CI.
+- In the iPhone 17 Pro simulator (iOS 26.5) the app starts as a fresh install and in nine
+  sample states, stays running, and the screenshots were checked by eye.
+- The real network path (`URLSessionTransport`, the multipart upload, the AAC encoder and
+  the whole pipeline) was run on a Mac against a stand-in server that parses uploads with
+  a strict multipart parser. The audio arrived byte for byte, with the language and
+  vocabulary fields, in all three flows: formatted, Verbatim, and Native Language falling
+  back when the server has no translation endpoint. Redirects were not followed.
+- The error bodies of a live Freesia Voice server for a wrong password and a missing
+  token match what the client parses.
 
-Not verified, because no iPhone was available when this was written: a real recording, a
-real sign-in and dictation against a server, the Action Button, interruptions by a phone
-call, and installation with a sideloading tool.
+Not verified, because no iPhone and no account were available when this was written: a
+real recording on a phone, a real sign-in and dictation against a live server, the Action
+Button, an interruption by a phone call, and installation with a sideloading tool.
+`LiveTests.swift` runs the sign-in, upload and formatting against a real server when
+`FREESIA_LIVE_SERVER`, `FREESIA_LIVE_USERNAME` and `FREESIA_LIVE_PASSWORD` are set.
 
 ## Known limitations
 
