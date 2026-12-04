@@ -24,6 +24,7 @@ jobs:
   ios:
     name: Build iOS app
     runs-on: macos-latest
+    timeout-minutes: 45
 
     steps:
       - name: Check out repository
@@ -72,22 +73,25 @@ jobs:
       # as a fresh install, so a crash at launch or a broken layout fails here.
       - name: Launch and take screenshots
         working-directory: ios
+        timeout-minutes: 20
         run: |
-          xcrun simctl boot "$SIM_UDID"
-          xcrun simctl bootstatus "$SIM_UDID" -b
-          xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
-          xcrun simctl install "$SIM_UDID" build/Build/Products/Debug-iphonesimulator/Freesia.app
+          set -x
+          # macOS has no `timeout`; this stops a simulator command that hangs
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          limit 900 xcrun simctl bootstatus "$SIM_UDID" -b
+          limit 60 xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          limit 300 xcrun simctl install "$SIM_UDID" build/Build/Products/Debug-iphonesimulator/Freesia.app
           mkdir -p shots
           for scene in fresh welcome home recording processing result consent history styles settings; do
-            xcrun simctl terminate "$SIM_UDID" com.freesia.app 2>/dev/null || true
+            limit 60 xcrun simctl terminate "$SIM_UDID" com.freesia.app 2>/dev/null || true
             if [ "$scene" = fresh ]; then
-              xcrun simctl launch "$SIM_UDID" com.freesia.app
+              limit 180 xcrun simctl launch "$SIM_UDID" com.freesia.app
             else
-              xcrun simctl launch "$SIM_UDID" com.freesia.app -FreesiaDemo "$scene"
+              limit 180 xcrun simctl launch "$SIM_UDID" com.freesia.app -FreesiaDemo "$scene"
             fi
             sleep 7
-            xcrun simctl io "$SIM_UDID" screenshot "shots/$scene.png"
-            if ! xcrun simctl spawn "$SIM_UDID" launchctl list | grep -q com.freesia.app; then
+            limit 120 xcrun simctl io "$SIM_UDID" screenshot "shots/$scene.png"
+            if ! limit 60 xcrun simctl spawn "$SIM_UDID" launchctl list | grep -q com.freesia.app; then
               echo "::error::Freesia is not running after the '$scene' launch"
               exit 1
             fi
