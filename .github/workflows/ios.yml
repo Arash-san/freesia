@@ -1,0 +1,134 @@
+name: iOS
+
+on:
+  push:
+    branches:
+      - "feat/ios*"
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: Build iOS app
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Test FreesiaKit
+        working-directory: ios/FreesiaKit
+        run: swift test
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick a simulator
+        run: |
+          xcrun simctl list runtimes
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json, re, sys
+          sdk = tuple(int(x) for x in sys.argv[1].split('.')[:2])
+          found = []
+          for runtime, devices in json.load(sys.stdin)['devices'].items():
+              version = re.search(r'iOS-(\d+)-(\d+)', runtime)
+              if not version: continue
+              v = (int(version.group(1)), int(version.group(2)))
+              for d in devices:
+                  if re.fullmatch(r'iPhone \d+( Pro)?', d['name']):
+                      # The runtime that ships with this Xcode first, then the newest
+                      found.append((v == sdk, v, d['name'], d['udid']))
+          found.sort()
+          best = found[-1]
+          print(best[3] + ' ' + best[2] + ' iOS ' + '.'.join(map(str, best[1])))
+          " "$sdk")
+          echo "SDK $sdk, using $udid"
+          echo "SIM_UDID=${udid%% *}" >> "$GITHUB_ENV"
+
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          xcodebuild -project Freesia.xcodeproj -scheme Freesia -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+
+      # Unsigned: Xcode, AltStore or Sideloadly sign it with your own Apple ID.
+      - name: Build the unsigned app for iPhone
+        working-directory: ios
+        run: |
+          xcodebuild -project Freesia.xcodeproj -scheme Freesia -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet build
+          mkdir -p Payload
+          cp -R build-device/Build/Products/Release-iphoneos/Freesia.app Payload/
+          zip -qry Freesia-unsigned.ipa Payload
+
+      - name: Upload the unsigned app
+        uses: actions/upload-artifact@v4
+        with:
+          name: freesia-ios-unsigned
+          path: ios/Freesia-unsigned.ipa
+          if-no-files-found: error
+
+      # The app runs in the simulator with sample data (-FreesiaDemo) and once
+      # as a fresh install, so a crash at launch or a broken layout shows here.
+      # Hosted simulators sometimes never finish booting, so this step may fail
+      # without failing the build.
+      - name: Launch and take screenshots
+        working-directory: ios
+        timeout-minutes: 15
+        continue-on-error: true
+        run: |
+          set -x
+          # macOS has no `timeout`; this stops a simulator command that hangs
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          limit 120 xcrun simctl boot "$SIM_UDID" || true
+          limit 480 xcrun simctl bootstatus "$SIM_UDID"
+          limit 60 xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          limit 180 xcrun simctl install "$SIM_UDID" build/Build/Products/Debug-iphonesimulator/Freesia.app
+          mkdir -p shots
+          for scene in fresh welcome home recording processing result consent history styles settings; do
+            limit 60 xcrun simctl terminate "$SIM_UDID" com.freesia.app 2>/dev/null || true
+            if [ "$scene" = fresh ]; then
+              limit 120 xcrun simctl launch "$SIM_UDID" com.freesia.app
+            else
+              limit 120 xcrun simctl launch "$SIM_UDID" com.freesia.app -FreesiaDemo "$scene"
+            fi
+            sleep 6
+            limit 60 xcrun simctl io "$SIM_UDID" screenshot "shots/$scene.png"
+            if ! limit 60 xcrun simctl spawn "$SIM_UDID" launchctl list | grep -q com.freesia.app; then
+              echo "::error::Freesia is not running after the '$scene' launch"
+              exit 1
+            fi
+          done
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: freesia-ios-screenshots
+          path: ios/shots/*.png
+          if-no-files-found: warn
