@@ -55,7 +55,8 @@ private func cloud(_ transport: HTTPTransport, token: String? = "tok", onUnautho
         let sent = try #require(transport.sent.first)
         #expect(sent.request.url?.absoluteString == "https://voice.example.com/api/auth/login")
         #expect(sent.request.value(forHTTPHeaderField: "Authorization") == nil)
-        let body = try #require(try JSONSerialization.jsonObject(with: try #require(sent.body)) as? [String: String])
+        let sentBody = try #require(sent.body)
+        let body = try #require(try JSONSerialization.jsonObject(with: sentBody) as? [String: String])
         #expect(body == ["username": "Jo", "password": "pw", "device": "iPhone"])
     }
 
@@ -142,7 +143,8 @@ private func cloud(_ transport: HTTPTransport, token: String? = "tok", onUnautho
     @Test func chatSendsOneUserMessageAndReadsTheReply() async throws {
         let transport = MockTransport { _ in json(200, ["choices": [["message": ["content": " Hello there. "]]]]) }
         #expect(try await cloud(transport).chat(prompt: "format this") == "Hello there.")
-        let body = try #require(try JSONSerialization.jsonObject(with: try #require(transport.sent.first?.body)) as? [String: Any])
+        let sentBody = try #require(transport.sent.first?.body)
+        let body = try #require(try JSONSerialization.jsonObject(with: sentBody) as? [String: Any])
         #expect(body["temperature"] as? Double == 0.3)
         #expect((body["messages"] as? [[String: String]]) == [["role": "user", "content": "format this"]])
     }
@@ -214,7 +216,8 @@ final class Flag: @unchecked Sendable {
         #expect(result.model == "gemini-3.5-flash")
         let call = try #require(transport.sent.last)
         #expect(call.request.url?.path == "/v1beta/models/gemini-3.5-flash:generateContent")
-        let body = try #require(try JSONSerialization.jsonObject(with: try #require(call.body)) as? [String: Any])
+        let sentBody = try #require(call.body)
+        let body = try #require(try JSONSerialization.jsonObject(with: sentBody) as? [String: Any])
         let parts = try #require(((body["contents"] as? [[String: Any]])?.first?["parts"]) as? [[String: Any]])
         let inline = try #require(parts.first?["inlineData"] as? [String: String])
         #expect(inline == ["mimeType": "audio/aac", "data": Data([9, 8, 7]).base64EncodedString()])

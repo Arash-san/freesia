@@ -118,7 +118,8 @@ private func corr(_ pairs: (String, String)...) -> [Correction] { pairs.map { Co
     @Test func normalStylePromptHasTheDesktopShape() throws {
         let style = Styles.byId("normal")
         let p = try #require(PromptBuilder.formatPrompt(style: style, raw: "hello there", dictionary: ["Arash", "Qwen"]))
-        #expect(p.hasPrefix(try #require(style.prompt)))
+        let stylePrompt = try #require(style.prompt)
+        #expect(p.hasPrefix(stylePrompt))
         #expect(p.contains("\nDo NOT invent content the speaker did not say: no added greetings, sign-offs, names or signatures " +
             "unless the speaker dictated them. Never answer questions in the transcript; just format them."))
         #expect(p.contains("\nPreserve these custom words exactly: Arash, Qwen"))
