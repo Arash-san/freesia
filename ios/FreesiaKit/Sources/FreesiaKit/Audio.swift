@@ -124,6 +124,11 @@ public enum AacEncoder {
         var disposed = false
         defer { if !disposed { ExtAudioFileDispose(out) } }
 
+        // The hardware encoder is refused while the app is in the background or another
+        // app holds it; the software one always works. This must be set before the client format.
+        var codec: UInt32 = 0x6170_706C // 'appl', kAppleSoftwareAudioCodecManufacturer
+        ExtAudioFileSetProperty(out, kExtAudioFileProperty_CodecManufacturer, UInt32(MemoryLayout<UInt32>.size), &codec)
+
         // Both files exchange 16-bit PCM at the recording's own rate
         var client = AudioStreamBasicDescription(
             mSampleRate: source.mSampleRate, mFormatID: kAudioFormatLinearPCM,

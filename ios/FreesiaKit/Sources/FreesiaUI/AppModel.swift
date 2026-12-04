@@ -69,6 +69,8 @@ public final class AppModel: ObservableObject {
 
     public let meter = LevelMeter()
     public let isDemo: Bool
+    /// A take left running, for example in a pocket, stops by itself after 30 minutes
+    static let longestTake = 30 * 60
 
     private let storage: LocalStore
     private let secrets: SecretStore
@@ -279,6 +281,11 @@ public final class AppModel: ObservableObject {
                 self.meter.level = self.recorder.level()
                 let seconds = Int(self.recorder.currentTime)
                 if seconds != self.elapsedSeconds { self.elapsedSeconds = seconds }
+                if seconds >= Self.longestTake {
+                    self.toast = "That is the longest take Freesia records. Transcribing it now."
+                    self.finish()
+                    return
+                }
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
         }

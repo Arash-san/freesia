@@ -58,7 +58,8 @@ struct HomeView: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .disabled(model.phase.isProcessing || model.phase == .starting)
+        // Not .disabled: that would dim the orb while it shows progress
+        .allowsHitTesting(!(model.phase.isProcessing || model.phase == .starting))
         .accessibilityLabel(model.phase == .recording ? "Stop and transcribe" : "Start dictation")
         .accessibilityIdentifier("orb")
     }
