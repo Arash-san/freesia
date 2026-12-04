@@ -130,8 +130,8 @@ private final class OrbMotion {
             let ox = cx + cos(t * 0.3 + seed.rot) * off
             let oy = cy + sin(t * 0.26 + seed.rot) * off
             let fill = Gradient(stops: [
-                .init(color: col.opacity(min(1, 0.6 + level * 0.25)), location: 0),
-                .init(color: col2.opacity(0.42), location: 0.6),
+                .init(color: col.opacity(min(1, 0.5 + level * 0.25)), location: 0),
+                .init(color: col2.opacity(0.36), location: 0.6),
                 .init(color: col2.opacity(0.04), location: 1),
             ])
             let morph = procMix * (0.5 + 0.5 * sin(wall * 0.55 + seed.phase))

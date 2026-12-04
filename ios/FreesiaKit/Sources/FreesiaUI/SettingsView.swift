@@ -46,7 +46,7 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink { VocabularyView() } label: {
-                        row("Vocabulary", "\(model.settings.dictionary.count) words · \(model.settings.corrections.count) corrections", ok: nil)
+                        row("Vocabulary", "\(count(model.settings.dictionary.count, "word")) · \(count(model.settings.corrections.count, "correction"))", ok: nil)
                     }
                 } footer: {
                     Text("Names and jargon you add are sent to the speech model as spelling hints.")
@@ -71,6 +71,8 @@ struct SettingsView: View {
             .navigationTitle("Settings")
         }
     }
+
+    private func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
 
     private func row(_ title: String, _ detail: String, ok: Bool?) -> some View {
         HStack(spacing: 10) {

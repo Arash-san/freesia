@@ -12,7 +12,9 @@ struct HomeView: View {
                 VStack(spacing: 0) {
                     header
                     Spacer(minLength: 8)
-                    orb(size: min(geo.size.width * 0.86, 330, geo.size.height * 0.44))
+                    // A smaller bloom leaves room for the result and its buttons above the tab bar
+                    orb(size: model.latest == nil ? min(geo.size.width * 0.86, 330, geo.size.height * 0.44)
+                        : min(geo.size.width * 0.6, 220, geo.size.height * 0.27))
                     caption.padding(.top, 2)
                     Spacer(minLength: 16)
                     StyleChips()
@@ -20,6 +22,7 @@ struct HomeView: View {
                 }
                 .padding(.bottom, 14)
                 .frame(minHeight: geo.size.height)
+                .animation(.spring(duration: 0.4), value: model.latest == nil)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
