@@ -26,6 +26,9 @@ public struct FreesiaRootView: View {
         .sheet(isPresented: $model.showEngineSetup) {
             EngineSheet().environmentObject(model).preferredColorScheme(.dark)
         }
+        .sheet(isPresented: $model.showConsent, onDismiss: { model.declineConsent() }) {
+            ConsentSheet().environmentObject(model).preferredColorScheme(.dark)
+        }
         .onOpenURL { url in
             if url.scheme == "freesia", url.host == "dictate" { model.requestDictation() }
         }
@@ -92,6 +95,37 @@ struct WelcomeView: View {
     }
 
     private func finish() { model.settings.onboarded = true }
+}
+
+/// Asked once per recipient, before the first recording leaves the phone.
+struct ConsentSheet: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Send your recordings to \(model.recipient)?").font(Theme.display(26)).foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 10) {
+                point("waveform", "What is sent: each recording you make, the words in your vocabulary, and the transcript for formatting.")
+                point("server.rack", "Who receives it: \(model.recipient). \(model.settings.engine == "gemini" ? "Google processes it under the terms of your own API key." : "It is the server you signed in to.")")
+                point("lock", "Why: to turn your speech into text in the style you chose. Freesia sends it nowhere else, and only when you dictate.")
+            }
+            Spacer(minLength: 4)
+            Button("Allow") { model.grantConsent() }.buttonStyle(PrimaryButtonStyle())
+            Button("Not now") { model.declineConsent() }.font(.system(size: 15)).tint(Theme.ink3).frame(maxWidth: .infinity)
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.sheet.ignoresSafeArea())
+        .presentationDetents([.medium, .large])
+    }
+
+    private func point(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(Theme.accent).frame(width: 20)
+            Text(text).font(.system(size: 14.5)).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
+        }
+    }
 }
 
 /// Shown when a dictation is started with no engine ready.

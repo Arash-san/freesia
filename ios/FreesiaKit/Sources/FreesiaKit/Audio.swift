@@ -4,6 +4,8 @@ import Foundation
 public struct AudioError: Error, LocalizedError, Equatable, Sendable {
     public let message: String
     public var errorDescription: String? { message }
+
+    public init(message: String) { self.message = message }
 }
 
 /// Where the samples of a WAV file are, read from its chunk list.
@@ -138,8 +140,9 @@ public enum AacEncoder {
         if ExtAudioFileGetProperty(out, kExtAudioFileProperty_AudioConverter, &size, &converter) == noErr, let converter {
             var rate = bitRate
             if AudioConverterSetProperty(converter, kAudioConverterEncodeBitRate, UInt32(MemoryLayout<UInt32>.size), &rate) == noErr {
-                var config: CFArray?
-                ExtAudioFileSetProperty(out, kExtAudioFileProperty_ConverterConfig, UInt32(MemoryLayout<CFArray?>.size), &config)
+                // A null config makes the file pick up the converter's new settings
+                var config: Unmanaged<CFArray>?
+                ExtAudioFileSetProperty(out, kExtAudioFileProperty_ConverterConfig, UInt32(MemoryLayout<Unmanaged<CFArray>?>.size), &config)
             }
         }
 

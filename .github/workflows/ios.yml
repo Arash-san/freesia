@@ -78,7 +78,7 @@ jobs:
           xcrun simctl status_bar "$SIM_UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl install "$SIM_UDID" build/Build/Products/Debug-iphonesimulator/Freesia.app
           mkdir -p shots
-          for scene in fresh welcome home recording processing result history styles settings; do
+          for scene in fresh welcome home recording processing result consent history styles settings; do
             xcrun simctl terminate "$SIM_UDID" com.freesia.app 2>/dev/null || true
             if [ "$scene" = fresh ]; then
               xcrun simctl launch "$SIM_UDID" com.freesia.app

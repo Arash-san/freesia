@@ -106,6 +106,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Keep the audio of dictations that succeeded (failed ones are always kept)
     public var keepRecordings = false
     public var onboarded = false
+    /// Engines the user allowed to receive recordings: "gemini", or "cloud:" and the server address
+    public var consent: [String] = []
 
     public init() {}
 
@@ -126,6 +128,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         haptics = try c.decodeIfPresent(Bool.self, forKey: .haptics) ?? d.haptics
         keepRecordings = try c.decodeIfPresent(Bool.self, forKey: .keepRecordings) ?? d.keepRecordings
         onboarded = try c.decodeIfPresent(Bool.self, forKey: .onboarded) ?? d.onboarded
+        consent = try c.decodeIfPresent([String].self, forKey: .consent) ?? d.consent
     }
 
     public var pipelineOptions: PipelineOptions {

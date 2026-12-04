@@ -34,7 +34,8 @@ final class Recorder: NSObject {
 
     func start(url: URL) throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetooth, .defaultToSpeaker])
+        // Raw value 4 is the hands-free Bluetooth option (AirPods microphones); its name changed in the iOS 26 SDK
+        try session.setCategory(.playAndRecord, mode: .default, options: [AVAudioSession.CategoryOptions(rawValue: 0x4), .defaultToSpeaker])
         try session.setActive(true)
 
         let settings: [String: Any] = [

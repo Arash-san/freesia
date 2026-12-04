@@ -64,6 +64,7 @@ public final class AppModel: ObservableObject {
     @Published public private(set) var cloudSignedIn: Bool
     @Published public private(set) var geminiReady: Bool
     @Published public var showEngineSetup = false
+    @Published public var showConsent = false
     @Published public var selectedTab = 0
 
     public let meter = LevelMeter()
@@ -79,6 +80,7 @@ public final class AppModel: ObservableObject {
     private var ticker: Task<Void, Never>?
     private var runId = 0
     private var pendingStart = false
+    private var waitingForConsent: HistoryItem?
 
     public init(demo: String? = nil) {
         isDemo = demo != nil
@@ -123,6 +125,39 @@ public final class AppModel: ObservableObject {
     }
 
     private var engine: SpeechEngine { settings.engine == "gemini" ? gemini : CloudSpeechEngine(api: cloud) }
+
+    // MARK: permission to send recordings
+
+    private var consentKey: String { settings.engine == "gemini" ? "gemini" : "cloud:\(settings.cloudServer)" }
+
+    /// Who receives the recordings, as shown when asking for permission.
+    public var recipient: String {
+        if settings.engine == "gemini" { return "Google (Gemini API)" }
+        return URL(string: settings.cloudServer)?.host ?? "your Freesia Cloud server"
+    }
+
+    /// Recordings leave the phone only after the user has agreed to this recipient.
+    private func allowedToSend() -> Bool {
+        if settings.consent.contains(consentKey) { return true }
+        showConsent = true
+        return false
+    }
+
+    public func grantConsent() {
+        if !settings.consent.contains(consentKey) { settings.consent.append(consentKey) }
+        showConsent = false
+        if let item = waitingForConsent {
+            waitingForConsent = nil
+            retry(item)
+        } else {
+            startIfIdle()
+        }
+    }
+
+    public func declineConsent() {
+        waitingForConsent = nil
+        showConsent = false
+    }
 
     public func signInCloud(server: String, username: String, password: String) async throws {
         let base = try FreesiaAPI.normalizeServer(server)
@@ -217,6 +252,7 @@ public final class AppModel: ObservableObject {
     public func start() async {
         if isDemo { return }
         guard engineReady else { showEngineSetup = true; return }
+        guard allowedToSend() else { return }
         phase = .starting
         guard await Recorder.requestPermission() else {
             fail("Microphone access is off. Allow Freesia in Settings → Privacy & Security → Microphone.")
@@ -279,6 +315,7 @@ public final class AppModel: ObservableObject {
     public func retry(_ item: HistoryItem) {
         guard !phase.isProcessing, phase != .recording, let name = item.audioFile else { return }
         guard engineReady else { showEngineSetup = true; return }
+        guard allowedToSend() else { waitingForConsent = item; return }
         selectedTab = 0
         Task { await process(recording: name, durationSec: item.durationSec, replacing: item.id) }
     }
@@ -477,6 +514,7 @@ public final class AppModel: ObservableObject {
             latest = items[0]
             copiedItem = items[0].id
             phase = .done
+        case "consent": showConsent = true
         case "history": selectedTab = 1
         case "styles": selectedTab = 2
         case "settings": selectedTab = 3
