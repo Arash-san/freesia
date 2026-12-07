@@ -3,7 +3,7 @@
 # first and passes the version and the checkout folder in.
 pkgname=freesia
 pkgver=${FREESIA_VERSION:?run packaging/arch/build.sh}
-pkgrel=1
+pkgrel=2
 pkgdesc="Voice dictation for every app: speak, and the words land where the cursor is"
 arch=('x86_64')
 url="https://github.com/arash-san/freesia"

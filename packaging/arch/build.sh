@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Arch Linux package: dist/freesia-<version>-1-x86_64.pkg.tar.zst
+# Builds the Arch Linux package: dist/freesia-<version>-<pkgrel>-x86_64.pkg.tar.zst
 # Run on Arch (or a derivative) with base-devel and Node.js installed, then
 # install it with: sudo pacman -U dist/freesia-*.pkg.tar.zst
 set -euo pipefail
