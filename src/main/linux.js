@@ -288,7 +288,15 @@ function createHyprShortcuts({ fifo, log = () => {} }) {
 function hyprOverlayRule({ title, width, height }) {
   return hyprEval(`hl.window_rule({ match = { title = ${luaQuote(`^${title}$`)} }, float = true, pin = true, no_initial_focus = true, no_focus = true,
   border_size = 0, no_shadow = true, no_blur = true, no_dim = true,
-  size = { ${width}, ${height} }, move = { "((monitor_w-${width})/2)", "(monitor_h-${height}-48)" } })`);
+  size = { ${width}, ${height} }, move = { "((monitor_w-${width})/2)", "(monitor_h-${height}-48)" } })
+${overlayNoTitlebarLua(title)}`);
+}
+
+// Omarchy 4.6 draws a title bar on every floating window with the hyprbars
+// plugin. The pill is an overlay, so it opts out. The field only exists while
+// the plugin is loaded, and an unknown field is an error: hence the pcall.
+function overlayNoTitlebarLua(title) {
+  return `pcall(hl.window_rule, { match = { title = ${luaQuote(`^${title}$`)} }, ["hyprbars:no_bar"] = true })`;
 }
 
 const TERMINALS = /^(alacritty|kitty|foot(client)?|org\.codeberg\.dnkl\.foot.*|com\.mitchellh\.ghostty|ghostty|org\.wezfurlong\.wezterm|wezterm|org\.gnome\.(terminal|console|ptyxis)|gnome-terminal.*|konsole|org\.kde\.konsole|xterm|urxvt|st|tilix|terminator|xfce4-terminal|org\.omarchy\..*|tui\..*|warp|rio|tabby|hyper|blackbox|com\.raggesilver\.blackbox|contour|cool-retro-term)$/i;
