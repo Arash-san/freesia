@@ -42,14 +42,18 @@ const RUNTIMES = {
 const RUNTIME = { version: 'b11182', ...(RUNTIMES[`${process.platform}-${process.arch}`] || RUNTIMES['win32-x64']) };
 
 const HF = 'https://huggingface.co/ggml-org';
+// Pin each repo to a commit: ggml-org re-uploads files on main (it did on
+// 2026-11-21), and the SHA-256 and size below must keep matching what we fetch.
+const REV_1_7B = '36a678687ba7d07a74ca70ccb0e36902e005fb80';
+const REV_0_6B = '928ab958557df9aa2ef1c93e0e83c7ad0933fae2';
 const MODELS = {
   'qwen3-asr-1.7b': {
     label: 'Qwen3-ASR 1.7B',
     blurb: 'Best accuracy. Wants a GPU with 4 GB or more; runs on CPU too.',
     vramGB: 3.6,
     files: [
-      { name: 'Qwen3-ASR-1.7B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-1.7B-GGUF/resolve/main/Qwen3-ASR-1.7B-Q8_0.gguf`, sha256: '58e22d0532d4eacaf034cfac17a6fed159f37c41390c710186783be439d1fc57', size: 2165034944 },
-      { name: 'mmproj-Qwen3-ASR-1.7B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-1.7B-GGUF/resolve/main/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf`, sha256: '46c1d533af3f354ceb37ce855dbceff7da7fa7cf1e6a523df3b13440bd164c0d', size: 355709344 }
+      { name: 'Qwen3-ASR-1.7B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-1.7B-GGUF/resolve/${REV_1_7B}/Qwen3-ASR-1.7B-Q8_0.gguf`, sha256: '58e22d0532d4eacaf034cfac17a6fed159f37c41390c710186783be439d1fc57', size: 2165034944 },
+      { name: 'mmproj-Qwen3-ASR-1.7B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-1.7B-GGUF/resolve/${REV_1_7B}/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf`, sha256: '46c1d533af3f354ceb37ce855dbceff7da7fa7cf1e6a523df3b13440bd164c0d', size: 355709344 }
     ]
   },
   'qwen3-asr-0.6b': {
@@ -57,8 +61,8 @@ const MODELS = {
     blurb: 'Lighter and faster. Good for older laptops or CPU-only PCs.',
     vramGB: 1.6,
     files: [
-      { name: 'Qwen3-ASR-0.6B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-0.6B-GGUF/resolve/main/Qwen3-ASR-0.6B-Q8_0.gguf`, sha256: 'bca259818b50ca7c4c05e9bdb35a5dc04fa039653a6d6f3f0f331f96f6aa1971', size: 804749248 },
-      { name: 'mmproj-Qwen3-ASR-0.6B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-0.6B-GGUF/resolve/main/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf`, sha256: '41a342b5e4c514e968cb756de6cd1b7be39eff43c44c57a2ef5fc6522e36603d', size: 214392480 }
+      { name: 'Qwen3-ASR-0.6B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-0.6B-GGUF/resolve/${REV_0_6B}/Qwen3-ASR-0.6B-Q8_0.gguf`, sha256: 'bca259818b50ca7c4c05e9bdb35a5dc04fa039653a6d6f3f0f331f96f6aa1971', size: 804749248 },
+      { name: 'mmproj-Qwen3-ASR-0.6B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-0.6B-GGUF/resolve/${REV_0_6B}/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf`, sha256: '41a342b5e4c514e968cb756de6cd1b7be39eff43c44c57a2ef5fc6522e36603d', size: 214392480 }
     ]
   }
 };
