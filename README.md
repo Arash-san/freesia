@@ -55,7 +55,7 @@ Sign-in tokens and keys are encrypted with the Secret Service keyring (gnome-key
 | Engine | Model | Where audio goes | Setup |
 |---|---|---|---|
 | Freesia Cloud | Qwen3-ASR 1.7B on vLLM | A Freesia Voice server you trust | Server address, username and password |
-| On this PC | Qwen3-ASR 1.7B or 0.6B (GGUF) through llama.cpp | Never leaves your computer | One download of 1 to 2.5 GB |
+| On this PC | Qwen3-ASR 1.7B or 0.6B (GGUF) through llama.cpp | Never leaves your computer | One download of 0.9 to 2.5 GB |
 | Google Gemini | Gemini Flash models | Google | Your own API key |
 
 Qwen3-ASR 1.7B was the most accurate open speech model on the Hugging Face Open ASR Leaderboard when Freesia 3 shipped (4.3% average English WER), and it also understands Persian, Arabic, Chinese and about thirty other languages. On our tests with LibriSpeech audio it transcribed a 130 second recording in about one second on an RTX 5090 server, and in under four seconds on the same card through the bundled runtime.
@@ -64,7 +64,7 @@ If the chosen engine fails, Freesia tries the other engines you have set up. If 
 
 ### On this PC
 
-The on device engine downloads a llama.cpp build (32 MB with Vulkan on Windows, 11 MB on macOS) and the Qwen3-ASR weights into `%APPDATA%\freesia\engines` (`~/Library/Application Support/freesia/engines` on macOS, `~/.config/freesia/engines` on Linux), checks every file against a pinned SHA-256, and starts a private server on `127.0.0.1` protected by a random key. It picks your strongest graphics card automatically and falls back to the CPU. The 1.7B model needs about 3.6 GB of GPU memory, so an RTX 4060 laptop runs it comfortably. The 0.6B model suits older laptops and CPU only machines.
+The on device engine downloads a llama.cpp build (32 MB with Vulkan on Windows, 11 MB on macOS) and the Qwen3-ASR weights into `%APPDATA%\freesia\engines` (`~/Library/Application Support/freesia/engines` on macOS, `~/.config/freesia/engines` on Linux), checks every file against a pinned SHA-256, and starts a private server on `127.0.0.1` protected by a random key. It picks your strongest graphics card automatically and falls back to the CPU. The 1.7B model needs about 3.6 GB of GPU memory, so an RTX 4060 laptop runs it comfortably. The 0.6B model suits older laptops and CPU only machines. Two Bengali versions of the 0.6B model are also available: one for plain Bengali and one for Bengali mixed with English words. Set the language to Bengali when you use them.
 
 ### Smart formatting
 

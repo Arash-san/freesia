@@ -40,7 +40,8 @@ const LANGUAGES = [
   ['auto', 'Automatic'], ['en', 'English'], ['fa', 'Persian (فارسی)'], ['ar', 'Arabic'], ['zh', 'Chinese'], ['de', 'German'],
   ['fr', 'French'], ['es', 'Spanish'], ['pt', 'Portuguese'], ['it', 'Italian'], ['ja', 'Japanese'], ['ko', 'Korean'],
   ['ru', 'Russian'], ['tr', 'Turkish'], ['hi', 'Hindi'], ['nl', 'Dutch'], ['pl', 'Polish'], ['uk', 'Ukrainian'],
-  ['vi', 'Vietnamese'], ['th', 'Thai'], ['id', 'Indonesian'], ['sv', 'Swedish'], ['he', 'Hebrew'], ['ur', 'Urdu']
+  ['vi', 'Vietnamese'], ['th', 'Thai'], ['id', 'Indonesian'], ['sv', 'Swedish'], ['he', 'Hebrew'], ['ur', 'Urdu'],
+  ['bn', 'Bengali (বাংলা)']
 ];
 
 // ---------------------------------------------------------- errors

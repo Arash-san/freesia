@@ -120,6 +120,7 @@ test('local engine picks the strongest discrete GPU and ignores integrated graph
 test('local engine strips the Qwen3-ASR language prefix', () => {
   assert.equal(cleanText('language English<asr_text>Hello there.'), 'Hello there.');
   assert.equal(cleanText('Plain text'), 'Plain text');
+  assert.equal(cleanText('language Bengali<asr_text>আমি বাংলায় কথা বলি।'), 'আমি বাংলায় কথা বলি।');
   for (const m of Object.values(MODELS)) for (const f of m.files) assert.match(f.sha256, /^[0-9a-f]{64}$/);
 });
 
