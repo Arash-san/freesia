@@ -120,7 +120,15 @@ test('local engine picks the strongest discrete GPU and ignores integrated graph
 test('local engine strips the Qwen3-ASR language prefix', () => {
   assert.equal(cleanText('language English<asr_text>Hello there.'), 'Hello there.');
   assert.equal(cleanText('Plain text'), 'Plain text');
+  assert.equal(cleanText('language Bengali<asr_text>আমি বাংলায় কথা বলি।'), 'আমি বাংলায় কথা বলি।');
   for (const m of Object.values(MODELS)) for (const f of m.files) assert.match(f.sha256, /^[0-9a-f]{64}$/);
+});
+
+test('model downloads are pinned to a commit, so the pinned SHA-256 keeps matching', () => {
+  // Hugging Face repos change under /resolve/main (ggml-org re-uploaded the Qwen3-ASR files on 2026-11-21)
+  for (const m of Object.values(MODELS)) {
+    for (const f of m.files) assert.match(f.url, /^https:\/\/huggingface\.co\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}\/[^/]+\.gguf$/, f.name);
+  }
 });
 
 test('long audio is split at the quietest moment, never mid-word', () => {

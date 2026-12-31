@@ -42,14 +42,23 @@ const RUNTIMES = {
 const RUNTIME = { version: 'b11182', ...(RUNTIMES[`${process.platform}-${process.arch}`] || RUNTIMES['win32-x64']) };
 
 const HF = 'https://huggingface.co/ggml-org';
+// Pin each repo to a commit: ggml-org re-uploads files on main (it did on
+// 2026-11-21), and the SHA-256 and size below must keep matching what we fetch.
+const REV_1_7B = '36a678687ba7d07a74ca70ccb0e36902e005fb80';
+const REV_0_6B = '928ab958557df9aa2ef1c93e0e83c7ad0933fae2';
+// Bengali fine-tunes of Qwen3-ASR 0.6B (Apache-2.0); training data and scores are on the model pages
+const BN = 'https://huggingface.co/Suzera1n/Qwen3-ASR-0.6B-Bengali-GGUF';
+const REV_BN = '3c42343ef87a83c0f5369950e985756676795b7d';
+const BN_MIXED = 'https://huggingface.co/Suzera1n/Qwen3-ASR-0.6B-Bengali-mixed-GGUF';
+const REV_BN_MIXED = 'ab18920112956773b9ba382232fc21944eb3fa16';
 const MODELS = {
   'qwen3-asr-1.7b': {
     label: 'Qwen3-ASR 1.7B',
     blurb: 'Best accuracy. Wants a GPU with 4 GB or more; runs on CPU too.',
     vramGB: 3.6,
     files: [
-      { name: 'Qwen3-ASR-1.7B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-1.7B-GGUF/resolve/main/Qwen3-ASR-1.7B-Q8_0.gguf`, sha256: '58e22d0532d4eacaf034cfac17a6fed159f37c41390c710186783be439d1fc57', size: 2165034944 },
-      { name: 'mmproj-Qwen3-ASR-1.7B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-1.7B-GGUF/resolve/main/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf`, sha256: '46c1d533af3f354ceb37ce855dbceff7da7fa7cf1e6a523df3b13440bd164c0d', size: 355709344 }
+      { name: 'Qwen3-ASR-1.7B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-1.7B-GGUF/resolve/${REV_1_7B}/Qwen3-ASR-1.7B-Q8_0.gguf`, sha256: '58e22d0532d4eacaf034cfac17a6fed159f37c41390c710186783be439d1fc57', size: 2165034944 },
+      { name: 'mmproj-Qwen3-ASR-1.7B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-1.7B-GGUF/resolve/${REV_1_7B}/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf`, sha256: '46c1d533af3f354ceb37ce855dbceff7da7fa7cf1e6a523df3b13440bd164c0d', size: 355709344 }
     ]
   },
   'qwen3-asr-0.6b': {
@@ -57,8 +66,26 @@ const MODELS = {
     blurb: 'Lighter and faster. Good for older laptops or CPU-only PCs.',
     vramGB: 1.6,
     files: [
-      { name: 'Qwen3-ASR-0.6B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-0.6B-GGUF/resolve/main/Qwen3-ASR-0.6B-Q8_0.gguf`, sha256: 'bca259818b50ca7c4c05e9bdb35a5dc04fa039653a6d6f3f0f331f96f6aa1971', size: 804749248 },
-      { name: 'mmproj-Qwen3-ASR-0.6B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-0.6B-GGUF/resolve/main/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf`, sha256: '41a342b5e4c514e968cb756de6cd1b7be39eff43c44c57a2ef5fc6522e36603d', size: 214392480 }
+      { name: 'Qwen3-ASR-0.6B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-0.6B-GGUF/resolve/${REV_0_6B}/Qwen3-ASR-0.6B-Q8_0.gguf`, sha256: 'bca259818b50ca7c4c05e9bdb35a5dc04fa039653a6d6f3f0f331f96f6aa1971', size: 804749248 },
+      { name: 'mmproj-Qwen3-ASR-0.6B-Q8_0.gguf', url: `${HF}/Qwen3-ASR-0.6B-GGUF/resolve/${REV_0_6B}/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf`, sha256: '41a342b5e4c514e968cb756de6cd1b7be39eff43c44c57a2ef5fc6522e36603d', size: 214392480 }
+    ]
+  },
+  'qwen3-asr-0.6b-bengali': {
+    label: 'Qwen3-ASR 0.6B Bengali',
+    blurb: 'Best for plain Bengali (বাংলা). Bengali only; English words come out in Bengali script.',
+    vramGB: 1.6,
+    files: [
+      { name: 'Qwen3-ASR-0.6B-Bengali-Q8_0.gguf', url: `${BN}/resolve/${REV_BN}/Qwen3-ASR-0.6B-Bengali-Q8_0.gguf`, sha256: 'b892e85a7b00804a00d5b89c06b0d257fa16c612a5e164a715c34de14f3d0202', size: 639442912 },
+      { name: 'mmproj-Qwen3-ASR-0.6B-Bengali-Q8_0.gguf', url: `${BN}/resolve/${REV_BN}/mmproj-Qwen3-ASR-0.6B-Bengali-Q8_0.gguf`, sha256: '19c004512c562ecc5b5dadbdf3a9513fa3591a34ae0ec5966008a0b22f4325c1', size: 214392544 }
+    ]
+  },
+  'qwen3-asr-0.6b-bengali-mixed': {
+    label: 'Qwen3-ASR 0.6B Bengali + English words',
+    blurb: 'For Bengali (বাংলা) mixed with English. Keeps many English words in English letters; less accurate on plain Bengali.',
+    vramGB: 1.6,
+    files: [
+      { name: 'Qwen3-ASR-0.6B-Bengali-mixed-v2-Q8_0.gguf', url: `${BN_MIXED}/resolve/${REV_BN_MIXED}/Qwen3-ASR-0.6B-Bengali-mixed-v2-Q8_0.gguf`, sha256: 'c4343e128dfea7cd8edcfc47cbc86ebaa08b4fc4cfc02cdb91b2f61258e89e38', size: 639442912 },
+      { name: 'mmproj-Qwen3-ASR-0.6B-Bengali-mixed-v2-Q8_0.gguf', url: `${BN_MIXED}/resolve/${REV_BN_MIXED}/mmproj-Qwen3-ASR-0.6B-Bengali-mixed-v2-Q8_0.gguf`, sha256: '5fbcfeedc70231801225402f5eeac9914effa0ef73dba3f92a2ee751c3cae5e6', size: 214392384 }
     ]
   }
 };
